@@ -1,7 +1,7 @@
 // STORMSTRIKE render — one job: draw everything. Canvas 2D, 1280x720.
 // The judge reads the game through screenshots, so every system must be VISIBLE:
 // score + clock, SPECIAL meter, stamina, playbook, crowd zones, ref + flags, ads.
-import { ADS_H, CUP, GOAL, HEROES, HUD_H, PITCH, PITCH_TOP, PLAYBOOK, SPECIAL_SHOTS, SPONSORS, STAND_H, STRIP_TOP, TEAMS, VIEW_H, VIEW_W } from './config.js';
+import { ADS_H, CUP, CUP_ROUNDS, GOAL, HEROES, HUD_H, PITCH, PITCH_TOP, PLAYBOOK, SPECIAL_SHOTS, SPONSORS, STAND_H, STRIP_TOP, TEAMS, VIEW_H, VIEW_W } from './config.js';
 import { clockText, crowdMultiplier } from './state.js';
 
 function rr(ctx, x, y, w, h, r) {
@@ -526,9 +526,17 @@ function hud(ctx, match, t) {
   text(ctx, 'WOL', cx + 232, 40, 20, '#e08a8a', 900, 'right');
   // Clock sits to the right of the score.
   text(ctx, `⏱ ${clockText(match)}`, cx + 118, 40, 15, '#ffd94d', 800, 'center');
-  // Cup progress on the right.
-  text(ctx, 'CUP: QF WON 3–1 · SF WON 2–1 · F LIVE', VIEW_W - 24, 26, 11, '#cfe3ff', 700, 'right');
-  text(ctx, `⚡ ${CUP.storm} · MOMENTUM ${match.momentum}`, VIEW_W - 24, 46, 11, '#ffd94d', 700, 'right');
+  // Cup atlas on the right — the three rounds (name + goal + result) from
+  // CUP_ROUNDS, display only. QF/SF are already won; the FINAL row is live
+  // (score + clock), so it can never disagree with the match.
+  CUP_ROUNDS.forEach((r, i) => {
+    const short = r.round === 'QUARTER-FINAL' ? 'QF' : r.round === 'SEMI-FINAL' ? 'SF' : 'FINAL';
+    const state = r.round === 'FINAL'
+      ? `LIVE ${match.scoreHome}–${match.scoreAway} · ${clockText(match)}`
+      : r.state;
+    text(ctx, `${short} · ${r.goal} · ${state}`, VIEW_W - 24, 16 + i * 12, 9, '#cfe3ff', 700, 'right');
+  });
+  text(ctx, `⚡ ${CUP.storm} · MOMENTUM ${match.momentum}`, VIEW_W - 24, 54, 11, '#ffd94d', 700, 'right');
 }
 
 function banner(ctx, match) {
@@ -576,16 +584,25 @@ function strip(ctx, match, activeHero, selectOpen) {
   ctx.strokeStyle = pct >= 1 ? '#fff' : '#19c2b8';
   ctx.lineWidth = 2; rr(ctx, mx, my, mw, mh, 6); ctx.stroke();
   text(ctx, `${Math.round(match.special)}%${pct >= 1 ? ' — READY! Press E' : ''}`, mx + mw + 10, my + 14, 13, pct >= 1 ? '#ffd94d' : '#fff', 800);
-  // Shot chips 1–5.
+  // Shot chips 1–5, two lines each so the choice is INFORMED, not just a
+  // number: line 1 name + speed, line 2 situation + keeper reach (K = keeper
+  // reach in metres, from config.js). PHOENIX shows its requirement: it is
+  // time-locked until 80:00, and it needs a full 100% meter (the gold
+  // highlight only appears when both are true).
   let cx = 24;
   SPECIAL_SHOTS.forEach((s) => {
-    const w = 148;
-    const ready = match.special >= 100 && !(s.id === 'phoenix' && match.clockSec < 80 * 60);
+    const w = 152;
+    const timeLocked = s.id === 'phoenix' && match.clockSec < 80 * 60;
+    const ready = match.special >= 100 && !timeLocked;
     ctx.fillStyle = ready ? 'rgba(25,194,184,0.25)' : 'rgba(22,35,58,0.9)';
-    rr(ctx, cx, y + 54, w, 20, 5); ctx.fill();
+    rr(ctx, cx, y + 50, w, 28, 5); ctx.fill();
     ctx.strokeStyle = ready ? '#ffd94d' : '#33455e';
-    ctx.lineWidth = 1; rr(ctx, cx, y + 54, w, 20, 5); ctx.stroke();
-    text(ctx, `${s.key} ${s.name} ${s.speedKmh}`, cx + 6, y + 68, 10, ready ? '#ffd94d' : '#9fb2cc', 800);
+    ctx.lineWidth = 1; rr(ctx, cx, y + 50, w, 28, 5); ctx.stroke();
+    text(ctx, `${s.key} ${s.name} ${s.speedKmh}`, cx + 6, y + 62, 10, ready ? '#ffd94d' : '#9fb2cc', 800);
+    const reach = `K ${s.reachM.toFixed(1).replace('.', ',')} m`;
+    const sit = s.id === 'phoenix' ? 'ULTIMATE · final 10 min' : s.desc;
+    const line2 = timeLocked ? `TERKUNCI s.d. 80:00 · ${reach}` : `${sit} · ${reach}`;
+    text(ctx, line2, cx + 6, y + 75, 8.5, timeLocked ? '#e05a5a' : ready ? '#ffd94d' : '#9fb2cc', 700);
     cx += w + 6;
   });
   // Stamina bars for the four heroes.
@@ -616,10 +633,14 @@ function strip(ctx, match, activeHero, selectOpen) {
     text(ctx, '⏱ SLOW-MO — PICK YOUR SPECIAL SHOT', VIEW_W / 2, 300, 26, '#ffd94d', 900, 'center');
     SPECIAL_SHOTS.forEach((s, i) => {
       const yy = 340 + i * 34;
-      const ok = !(s.id === 'phoenix' && match.clockSec < 80 * 60);
-      ctx.fillStyle = ok ? 'rgba(25,194,184,0.2)' : 'rgba(40,40,40,0.6)';
+      const locked = s.id === 'phoenix' && match.clockSec < 80 * 60;
+      const reach = `kiper ${s.reachM.toFixed(1).replace('.', ',')} m`;
+      ctx.fillStyle = locked ? 'rgba(40,40,40,0.6)' : 'rgba(25,194,184,0.2)';
       rr(ctx, VIEW_W / 2 - 260, yy, 520, 28, 6); ctx.fill();
-      text(ctx, `${s.key} — ${s.name} · ${s.speedKmh} km/h · ${s.desc}${ok ? '' : ' (needs final 10 min)'}`, VIEW_W / 2, yy + 19, 14, ok ? '#fff' : '#777', 800, 'center');
+      const row = locked
+        ? `${s.key} — ${s.name} · ${s.speedKmh} km/h · ${reach} · LOCKED UNTIL 80:00`
+        : `${s.key} — ${s.name} · ${s.speedKmh} km/h · ${s.desc} · ${reach}`;
+      text(ctx, row, VIEW_W / 2, yy + 19, 14, locked ? '#777' : '#fff', 800, 'center');
     });
     text(ctx, 'Click a goal corner to aim — or press 1–5', VIEW_W / 2, 530, 13, '#cfe3ff', 700, 'center');
   }

@@ -1,8 +1,8 @@
 # STORMSTRIKE — 5 special shots, 11 players, 3 cup rounds, 90 minutes
 
-[![make.fun](https://make.fun/badge.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
-[![STORMSTRIKE](https://make.fun/badge-game.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
-[![Port Meridian Cup](https://make.fun/badge-cup.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+[![make.fun · best-soccer-game-20261207-1600](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/kara93-code/best-soccer-game-20261207-1600-entry/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/kara93-code/best-soccer-game-20261207-1600-entry/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 
 **Contest:** [Make the best soccer game — best-soccer-game-20261207-1600](https://make.fun/bounty/best-soccer-game-20261207-1600) · $100 · blind rounds ×4
 

@@ -2,7 +2,7 @@
 // picker, penalties, and the four staged screenshot scenes (?shot=cover|buildup|
 // curl|goal). The game boots straight into playable football — no menu screen.
 import { GOAL, PITCH, SPECIAL_SHOTS, VIEW_H, VIEW_W } from './config.js';
-import { addMeter, canSpecial, clockText, createMatch, penaltyKick, phoenixAvailable, registerMiss, spendStamina, startPenalties } from './state.js';
+import { addMeter, canSpecial, clockText, createMatch, penaltyKick, phoenixAvailable, registerMiss, spendStamina, startPenalties, styleScore } from './state.js';
 import { createBall, passBall, shootBall, specialShot, stepBall } from './shots.js';
 import { createCrowd, crowdReact, stepCrowd } from './crowd.js';
 import { createSquads, nearestPlayer, nearestTeammateInDirection, stepPlayerAI } from './players.js';
@@ -231,6 +231,19 @@ function stepLive(game, dt) {
     if (p !== game.active) stepPlayerAI(p, ball, sdt, false, p.num === 1);
   }
   for (const p of squads.away) stepPlayerAI(p, ball, sdt, false, p.num === 1);
+  // Opponent tackle: the nearest outfield Wolf sometimes nicks the ball off
+  // our carrier when he gets tight. Rare enough to stay fair (~1 in 3 per
+  // second spent within 34px), and never by the keeper.
+  if (match.phase === 'play' && ball.owner && ball.owner.team === 'home') {
+    const carrier = ball.owner;
+    const foe = nearestPlayer(squads.away, carrier.x, carrier.y);
+    if (foe && foe.num !== 1 && Math.hypot(foe.x - carrier.x, foe.y - carrier.y) < 34
+      && Math.random() < sdt * 0.35) {
+      ball.owner = foe; foe.hasBall = true; carrier.hasBall = false;
+      ball.x = foe.x + 16; ball.y = foe.y + 8;
+      match.log.push(`${foe.name} tackles ${carrier.name}`);
+    }
+  }
   // Ball pickup: the intended receiver traps a pass at any speed; anyone else
   // takes a loose ball only once it has slowed down.
   let trapped = false;
@@ -301,13 +314,15 @@ function stageBuildup(game) {
   const zev = squads.home.find((p) => p.id === 'zev');
   ari.x = 640; ari.y = 330;
   sana.x = 520; sana.y = 430;
-  zev.x = 830; zev.y = 250;
+  // ZEV at y 330, not 250: the banner (y 236..310) covers anything at 250,
+  // and the ball at his feet must stay visible below it.
+  zev.x = 830; zev.y = 330;
   game.active = zev;
   ball.owner = zev; zev.hasBall = true;
   ball.x = zev.x + 16; ball.y = zev.y + 8;
   ball.trailKind = 'pass';
-  ball.trail = [...trailLine(536, 422, 640, 330, 8), ...trailLine(656, 322, 830, 250, 8)];
-  game.passChain = [{ x: 536, y: 422 }, { x: 640, y: 330 }, { x: 830, y: 250 }];
+  ball.trail = [...trailLine(536, 422, 640, 330, 8), ...trailLine(656, 322, 830, 330, 8)];
+  game.passChain = [{ x: 536, y: 422 }, { x: 640, y: 330 }, { x: 830, y: 330 }];
   match.banner = { title: 'BUILD THE MOVE — 3 PASSES, METER +24', sub: 'SANA → ARI → ZEV · next pass +8 SPECIAL', kind: 'special', until: performance.now() + 60000 };
 }
 
@@ -319,7 +334,8 @@ function stageCurl(game) {
   ari.x = 900; ari.y = 470;
   // The wall: four Wolves jumping in front of the free kick.
   const wall = squads.away.filter((p) => ['SABLE KRO', 'TORR VANE', 'ASH WREN', 'PIKE SOLM'].includes(p.name));
-  wall.forEach((w, i) => { w.x = 1010 + i * 6; w.y = 330 + (i % 2) * 44; });
+  // Spaced 26px apart: the new body sprites are ~22px wide and must not merge.
+  wall.forEach((w, i) => { w.x = 1010 + i * 26; w.y = 330 + (i % 2) * 44; });
   const keeper = squads.away.find((p) => p.num === 1);
   keeper.x = PITCH.x + PITCH.w - 30; keeper.y = PITCH.y + PITCH.h / 2 + 52;
   keeper.diving = 1; keeper.diveDir = 1;
@@ -346,7 +362,11 @@ function stageGoal(game) {
   ball.vx = 0; ball.vy = 0;
   ball.trailKind = 'lightning'; ball.shotKmh = 148; ball.shooter = dario;
   ball.trail = trailLine(1026, 412, 1228, 320, 18);
-  match.banner = { title: 'GOAL! DARIO FLINT — TEMPEST DRIVE', sub: 'GOAL +240 = POWER 148 × CROWD ×1.6 · 2–2 at 89:59', kind: 'goal', until: performance.now() + 60000 };
+  // The banner number comes from the same styleScore() the live goal path
+  // uses (registerGoal), so staged and live can never disagree: at momentum
+  // 96 the crowd multiplier is 1.576, so 148 km/h scores +233.
+  const { pts, formula } = styleScore(match, SPECIAL_SHOTS.find((s) => s.id === 'tempest'));
+  match.banner = { title: 'GOAL! DARIO FLINT — TEMPEST DRIVE', sub: `GOAL +${pts} = ${formula} · 2–2 at 89:59`, kind: 'goal', until: performance.now() + 60000 };
   crowdReact(crowd, 'goal', match);
   crowd.explode = 3.5;
 }

@@ -9,12 +9,17 @@ const ZONES = [
   { id: 'away', label: 'WOLVES', x0: 0.61, x1: 0.98, base: '#c94f4f' },
 ];
 
+const FAN_SKINS = ['#f2c09a', '#e8b088', '#d99a6c', '#b97a4e'];
+const FAN_HAIRS = ['#241a10', '#14100c', '#4a2f16', '#d8a93b', '#8a8f96'];
+
 export function createCrowd(seed = 20261207) {
   const rng = mulberry32(seed);
   const dots = [];
   for (const z of ZONES) {
     const n = 150;
     for (let i = 0; i < n; i++) {
+      // Per-fan variation, seeded once so it never flickers between frames.
+      const propRoll = rng();
       dots.push({
         zone: z.id,
         x: VIEW_W * (z.x0 + rng() * (z.x1 - z.x0)),
@@ -23,6 +28,11 @@ export function createCrowd(seed = 20261207) {
         shade: rng(),
         phase: rng() * Math.PI * 2,
         standing: false,
+        skin: FAN_SKINS[Math.floor(rng() * FAN_SKINS.length)],
+        hair: FAN_HAIRS[Math.floor(rng() * FAN_HAIRS.length)],
+        hat: rng() < 0.22, // cap in the zone colour
+        prop: propRoll < 0.06 ? 'scarf' : propRoll < 0.09 ? 'flag' : null,
+        scale: 0.85 + rng() * 0.3,
       });
     }
   }

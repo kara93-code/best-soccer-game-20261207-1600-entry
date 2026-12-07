@@ -58,31 +58,82 @@ function stands(ctx, crowd, t, match) {
     ctx.fillStyle = tier % 2 ? '#1a2a44' : '#16233a';
     ctx.fillRect(16, y, VIEW_W - 32, (STAND_H - 16) / 3 - 2);
   }
+  // The crowd are real mini people now, not dots: head + face, hair or cap,
+  // shirt in the zone colour, arms up when cheering. Seeded per fan, so the
+  // variation is stable from frame to frame.
   for (const d of crowd.dots) {
     const bob = d.standing ? Math.sin(t * 6 + d.phase) * 3 - 4 : Math.sin(t * 2 + d.phase) * 1;
+    const up = d.standing ? -5 : 0;
+    const s = d.scale;
+    const cx = d.x, cy = d.y + bob + up;
     const base = d.zone === 'home' ? [25, 194, 184] : d.zone === 'away' ? [201, 79, 79] : [232, 195, 58];
     const sh = 0.55 + d.shade * 0.45;
-    ctx.fillStyle = `rgb(${Math.round(base[0] * sh)},${Math.round(base[1] * sh)},${Math.round(base[2] * sh)})`;
-    ctx.beginPath();
-    ctx.arc(d.x, d.y + bob, d.r, 0, Math.PI * 2);
-    ctx.fill();
-    if (d.standing) { // raised arms when the home end explodes
-      ctx.strokeStyle = ctx.fillStyle;
-      ctx.lineWidth = 2;
+    const shirt = `rgb(${Math.round(base[0] * sh)},${Math.round(base[1] * sh)},${Math.round(base[2] * sh)})`;
+    // Body (shirt).
+    ctx.fillStyle = shirt;
+    rr(ctx, cx - 4 * s, cy - 4 * s, 8 * s, 9 * s, 2.5 * s); ctx.fill();
+    // Head.
+    ctx.fillStyle = d.skin;
+    ctx.beginPath(); ctx.arc(cx, cy - 7 * s, 3.4 * s, 0, Math.PI * 2); ctx.fill();
+    // Hair, or a cap in the zone colour.
+    if (d.hat) {
+      ctx.fillStyle = shirt;
+      ctx.beginPath(); ctx.arc(cx, cy - 7.5 * s, 3.4 * s, Math.PI, 0); ctx.fill();
+      ctx.fillRect(cx - 3.4 * s, cy - 8 * s, 6.8 * s, 1.6 * s);
+    } else {
+      ctx.fillStyle = d.hair;
+      ctx.beginPath(); ctx.arc(cx, cy - 8 * s, 3.3 * s, Math.PI, 0); ctx.fill();
+    }
+    // Eyes.
+    ctx.fillStyle = '#1c1410';
+    ctx.fillRect(cx - 1.8 * s, cy - 7.5 * s, 0.9 * s, 0.9 * s);
+    ctx.fillRect(cx + 0.9 * s, cy - 7.5 * s, 0.9 * s, 0.9 * s);
+    // Open mouth when cheering.
+    if (d.standing) {
+      ctx.fillStyle = '#7a2e1d';
+      ctx.beginPath(); ctx.arc(cx, cy - 5.2 * s, 1.1 * s, 0, Math.PI * 2); ctx.fill();
+    }
+    // Arms: up when cheering, down at the sides otherwise.
+    ctx.strokeStyle = d.skin;
+    ctx.lineWidth = 1.4 * s;
+    ctx.lineCap = 'round';
+    if (d.standing) {
+      ctx.beginPath(); ctx.moveTo(cx - 4 * s, cy - 3 * s); ctx.lineTo(cx - 6.5 * s, cy - 10 * s); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + 4 * s, cy - 3 * s); ctx.lineTo(cx + 6.5 * s, cy - 10 * s); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(cx - 4 * s, cy - 3 * s); ctx.lineTo(cx - 5 * s, cy + 3 * s); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + 4 * s, cy - 3 * s); ctx.lineTo(cx + 5 * s, cy + 3 * s); ctx.stroke();
+    }
+    // Scarf held overhead, or a little flag.
+    if (d.prop === 'scarf' && d.standing) {
+      ctx.strokeStyle = shirt; ctx.lineWidth = 2.5 * s;
+      ctx.beginPath(); ctx.moveTo(cx - 7 * s, cy - 11 * s); ctx.lineTo(cx + 7 * s, cy - 11 * s); ctx.stroke();
+    } else if (d.prop === 'flag') {
+      ctx.strokeStyle = '#e8e8e8'; ctx.lineWidth = 1 * s;
+      ctx.beginPath(); ctx.moveTo(cx + 5 * s, cy - 3 * s); ctx.lineTo(cx + 5 * s, cy - 14 * s); ctx.stroke();
+      ctx.fillStyle = shirt;
       ctx.beginPath();
-      ctx.moveTo(d.x - d.r, d.y + bob - 2); ctx.lineTo(d.x - d.r - 3, d.y + bob - 8);
-      ctx.moveTo(d.x + d.r, d.y + bob - 2); ctx.lineTo(d.x + d.r + 3, d.y + bob - 8);
-      ctx.stroke();
+      ctx.moveTo(cx + 5 * s, cy - 14 * s); ctx.lineTo(cx + 11 * s, cy - 12 * s); ctx.lineTo(cx + 5 * s, cy - 10 * s);
+      ctx.closePath(); ctx.fill();
     }
   }
-  // Zone labels + live status.
+  // Zone labels + live status, each on a dark backing so the crowd behind
+  // the letters never eats them.
   const homeUp = crowd.explode > 0;
-  text(ctx, 'HOME END — STORMSTRIKERS', 28, HUD_H + 18, 13, '#19c2b8', 800);
-  text(ctx, homeUp ? '★ EXPLODING ★' : 'ON THEIR FEET', 28, HUD_H + 34, 11, homeUp ? '#ffd94d' : '#9fd8d4', 800);
-  text(ctx, 'NEUTRAL', 560, HUD_H + 18, 13, '#e8c33a', 800);
-  text(ctx, crowd.wave > 0 ? '— WAVE ROLLING —' : 'watching', 560, HUD_H + 34, 11, '#d8c98a', 800);
-  text(ctx, 'AWAY END — WOLVES', 1010, HUD_H + 18, 13, '#e08a8a', 800, 'right');
-  text(ctx, homeUp ? 'SILENT — heads bowed' : 'nervous', 1010, HUD_H + 34, 11, '#c9a0a0', 800, 'right');
+  const zoneText = (s, x, y, size, color, align = 'left') => {
+    ctx.font = `800 ${size}px "Arial Black", Arial, sans-serif`;
+    const w = ctx.measureText(s).width;
+    const bx = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    ctx.fillStyle = 'rgba(8,18,34,0.65)';
+    rr(ctx, bx - 4, y - size - 2, w + 8, size + 6, 3); ctx.fill();
+    text(ctx, s, x, y, size, color, 800, align);
+  };
+  zoneText('HOME END — STORMSTRIKERS', 28, HUD_H + 18, 13, '#19c2b8');
+  zoneText(homeUp ? '★ EXPLODING ★' : 'ON THEIR FEET', 28, HUD_H + 34, 11, homeUp ? '#ffd94d' : '#9fd8d4');
+  zoneText('NEUTRAL', 560, HUD_H + 18, 13, '#e8c33a');
+  zoneText(crowd.wave > 0 ? '— WAVE ROLLING —' : 'watching', 560, HUD_H + 34, 11, '#d8c98a');
+  zoneText('AWAY END — WOLVES', 1010, HUD_H + 18, 13, '#e08a8a', 'right');
+  zoneText(homeUp ? 'SILENT — heads bowed' : 'nervous', 1010, HUD_H + 34, 11, '#c9a0a0', 'right');
   // Confetti rain after a goal.
   for (const c of crowd.confetti) {
     ctx.fillStyle = c.color;
@@ -179,30 +230,28 @@ function cornerFlags(ctx, t) {
 }
 
 function officials(ctx, match, t) {
-  // Referee near the centre circle, black kit, whistle.
+  // Referee near the centre circle — a small faced figure in a black kit.
   const rx = PITCH.x + PITCH.w / 2 - 30, ry = PITCH.y + PITCH.h / 2 - 74;
-  ctx.fillStyle = '#111';
-  ctx.beginPath(); ctx.arc(rx, ry, 12, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#fff';
-  text(ctx, 'REF', rx, ry + 4, 8, '#fff', 900, 'center');
-  ctx.fillStyle = '#ffd94d';
-  ctx.fillRect(rx - 8, ry + 16, 16, 3);
-  text(ctx, 'REFEREE', rx, ry + 34, 10, '#ffd94d', 800, 'center');
+  drawFigure(ctx, {
+    x: rx, y: ry, jersey: '#16181d', shorts: '#16181d', socks: '#16181d',
+    skin: '#d99a6c', hair: '#14100c', hairStyle: 0, num: null, scale: 0.72, swingT: t * 5,
+  });
+  text(ctx, 'REFEREE', rx, ry + 16, 10, '#ffd94d', 800, 'center');
   if (match.cards.length) {
     const c = match.cards[match.cards.length - 1];
     ctx.fillStyle = c.color === 'red' ? '#e33' : '#ffd94d';
     ctx.fillRect(rx + 90, ry - 8, 10, 14);
     text(ctx, `${c.color.toUpperCase()} CARD — ${c.who}`, rx + 106, ry + 4, 10, c.color === 'red' ? '#ff8080' : '#ffd94d', 800);
   }
-  // Two linesmen on the touchlines, flags in hand; flag up on offside.
+  // Two linesmen on the touchlines, small faced figures, flags in hand; flag up on offside.
   for (const [lx, ly, up] of [
     [PITCH.x + PITCH.w * 0.30, PITCH.y - 12, match.offside],
     [PITCH.x + PITCH.w * 0.68, PITCH.y + PITCH.h + 12, false],
   ]) {
-    ctx.fillStyle = '#e8e8e8';
-    ctx.beginPath(); ctx.arc(lx, ly, 10, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#222';
-    text(ctx, 'L', lx, ly + 3, 9, '#222', 900, 'center');
+    drawFigure(ctx, {
+      x: lx, y: ly, jersey: '#dfe3e8', shorts: '#232830', socks: '#dfe3e8',
+      skin: '#e8b088', hair: '#241a10', hairStyle: 0, num: null, scale: 0.62, swingT: t * 5 + lx,
+    });
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(lx + 8, ly); ctx.lineTo(lx + (up ? 16 : 22), ly + (up ? -22 : 6)); ctx.stroke();
     ctx.fillStyle = '#ff5a5a';
@@ -215,14 +264,95 @@ function officials(ctx, match, t) {
   if (match.offside) text(ctx, 'FLAG UP — OFFSIDE', PITCH.x + PITCH.w * 0.30 + 40, PITCH.y - 8, 11, '#ff8080', 800);
 }
 
-function player(ctx, p, active, t) {
+// Chibi player figure, drawn procedurally: head + face, jersey torso with
+// number, arms, shorts, legs, boots. Feet at (p.x, p.y); the figure stands
+// ~50px tall so the face reads in a 1280x720 screenshot. Style reference
+// (looked at, never embedded): the teal #9 chibi the user approved.
+const SKINS = ['#f2c09a', '#e8b088', '#d99a6c', '#b97a4e'];
+const HAIRS = ['#241a10', '#14100c', '#4a2f16', '#8a6a2f'];
+function hash01(p, salt) {
+  let h = (p.num * 31 + (p.name ? p.name.length * 7 : 0) + salt * 13) >>> 0;
+  h = (Math.imul(h ^ (h >>> 13), 1274126177) >>> 0);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function drawFigure(ctx, o) {
+  // o: {x, y, jersey, shorts, socks, skin, hair, hairStyle, num, scale, lean, cheer, swingT}
+  const s = o.scale || 1;
+  ctx.save();
+  ctx.translate(o.x, o.y);
+  if (o.lean) ctx.rotate(o.lean);
+  ctx.scale(s, s);
+  const swing = Math.sin(o.swingT || 0) * 2;
+  // Legs (socks) + boots.
+  ctx.strokeStyle = o.socks;
+  ctx.lineWidth = 4.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-4, -15); ctx.lineTo(-5 - swing * 0.4, -3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(4, -15); ctx.lineTo(5 + swing * 0.4, -3); ctx.stroke();
+  ctx.fillStyle = '#20242e';
+  ctx.beginPath(); ctx.ellipse(-5 - swing * 0.4, -1, 4.5, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(5 + swing * 0.4, -1, 4.5, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  // Shorts.
+  ctx.fillStyle = o.shorts;
+  rr(ctx, -8, -24, 16, 10, 3); ctx.fill();
+  // Arms (skin), swinging with the run.
+  ctx.strokeStyle = o.skin;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(-10, -35); ctx.lineTo(-14 - swing * 0.5, -24); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(10, -35); ctx.lineTo(14 + swing * 0.5, -24); ctx.stroke();
+  // Jersey torso + number.
+  ctx.fillStyle = o.jersey;
+  rr(ctx, -10, -38, 20, 16, 5); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-10, -24); ctx.lineTo(10, -24); ctx.stroke();
+  if (o.num != null) text(ctx, String(o.num), 0, -25, 11, '#fff', 900, 'center');
+  // Head + face.
+  ctx.fillStyle = o.skin;
+  ctx.beginPath(); ctx.arc(0, -44, 7.5, 0, Math.PI * 2); ctx.fill();
+  // Hair: short crop, or spiky for some players.
+  ctx.fillStyle = o.hair;
+  if (o.hairStyle === 1) {
+    ctx.beginPath();
+    ctx.moveTo(-7.5, -44); ctx.lineTo(-6, -53); ctx.lineTo(-3, -50); ctx.lineTo(0, -54);
+    ctx.lineTo(3, -50); ctx.lineTo(6, -53); ctx.lineTo(7.5, -44);
+    ctx.closePath(); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(0, -45.5, 7.6, Math.PI, 0); ctx.closePath(); ctx.fill();
+    ctx.fillRect(-7.6, -46, 15.2, 2.5);
+  }
+  // Eyes + determined brows + mouth.
+  ctx.fillStyle = '#1c1410';
+  ctx.beginPath(); ctx.arc(-2.8, -44.5, 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(2.8, -44.5, 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#1c1410';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-4.6, -47.6); ctx.lineTo(-1.2, -46.8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(4.6, -47.6); ctx.lineTo(1.2, -46.8); ctx.stroke();
+  if (o.cheer) {
+    ctx.fillStyle = '#7a2e1d';
+    ctx.beginPath(); ctx.arc(0, -40.5, 1.8, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.moveTo(-1.8, -40.6); ctx.lineTo(1.8, -40.6); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function player(ctx, p, active, t, match) {
   const team = p.team === 'home' ? TEAMS.home : TEAMS.away;
-  const r = p.hero ? 15 : 12;
-  // Shadow.
+  const isKeeper = p.num === 1;
+  const jersey = isKeeper ? '#f2c230' : team.color; // keepers wear gold, not the team colour
+  const shorts = p.team === 'home' ? '#f4f7f7' : '#232830';
+  const socks = isKeeper ? '#f2c230' : team.color;
+  const skin = SKINS[Math.floor(hash01(p, 1) * SKINS.length) % SKINS.length];
+  const hair = HAIRS[Math.floor(hash01(p, 2) * HAIRS.length) % HAIRS.length];
+  const hairStyle = Math.floor(hash01(p, 3) * 3) === 1 ? 1 : 0;
+  // Shadow at the feet.
   ctx.fillStyle = 'rgba(0,0,0,0.30)';
-  ctx.beginPath(); ctx.ellipse(p.x, p.y + r + 3, r, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 13, 4.5, 0, 0, Math.PI * 2); ctx.fill();
   // Diving keeper leans hard sideways, with motion lines.
-  const lean = p.diving ? p.diveDir * 18 : 0;
+  const lean = p.diving ? p.diveDir * 1.15 : 0;
   if (p.diving) {
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 2;
@@ -231,33 +361,38 @@ function player(ctx, p, active, t) {
     ctx.moveTo(p.x - 14, p.y + 2); ctx.lineTo(p.x - 26, p.y + 4);
     ctx.stroke();
   }
+  const cheer = match.phase === 'goal' && p.team === 'home';
+  drawFigure(ctx, {
+    x: p.x, y: p.y, jersey, shorts, socks, skin, hair, hairStyle,
+    num: p.num, lean, cheer, swingT: t * 7 + p.num * 1.7,
+  });
   if (active) {
     ctx.strokeStyle = '#ffd94d';
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(p.x, p.y + lean * 0.4, r + 7, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 16, 6, 0, 0, Math.PI * 2); ctx.stroke();
   }
-  ctx.fillStyle = team.color;
-  ctx.beginPath(); ctx.arc(p.x, p.y + lean * 0.4, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = '#fff';
-  text(ctx, String(p.num), p.x, p.y + lean * 0.4 + 4, 11, '#fff', 900, 'center');
   // Hero name tags — the four named characters must read in 3 seconds.
+  // Dodge the banner (centred, y 236..310) when it would cover the tag.
   if (p.hero) {
-    ctx.fillStyle = 'rgba(8,18,34,0.85)';
-    const label = `${p.name}`;
-    const w = ctx.measureText(label).width + 12;
     ctx.font = '800 10px Arial, sans-serif';
-    const mw = ctx.measureText(label).width + 12;
-    rr(ctx, p.x - mw / 2, p.y - r - 24, mw, 15, 4);
+    const mw = ctx.measureText(p.name).width + 12;
+    const bannerRect = match.banner ? { x: (VIEW_W - 760) / 2, y: 236, w: 760, h: 74 } : null;
+    const hits = (ty) => bannerRect
+      && (p.x - mw / 2 < bannerRect.x + bannerRect.w) && (p.x + mw / 2 > bannerRect.x)
+      && (ty < bannerRect.y + bannerRect.h) && (ty + 15 > bannerRect.y);
+    // Above the head with a clear gap (the head top is at p.y - 51.5).
+    let tagY = p.y - 70;
+    // Below the feet (+24) so the ball at the carrier's feet never covers it.
+    if (hits(tagY) && !hits(p.y + 24)) tagY = p.y + 24;
+    ctx.fillStyle = 'rgba(8,18,34,0.85)';
+    rr(ctx, p.x - mw / 2, tagY, mw, 15, 4);
     ctx.fill();
-    text(ctx, label, p.x, p.y - r - 13, 10, '#ffd94d', 800, 'center');
+    text(ctx, p.name, p.x, tagY + 11, 10, '#ffd94d', 800, 'center');
   }
   if (p.hasBall) {
     ctx.strokeStyle = '#fff';
     ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.arc(p.x, p.y, r + 4, t * 3, t * 3 + Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x, p.y, 16, t * 3, t * 3 + Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
   }
 }
@@ -298,8 +433,9 @@ function ballTrail(ctx, ball) {
       ctx.lineWidth = 2 + f * 6;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     } else {
-      ctx.strokeStyle = `rgba(255,255,255,${0.35 + f * 0.5})`;
-      ctx.lineWidth = 3;
+      // Ordinary rolling ball: light-blue speed streaks, like the reference.
+      ctx.strokeStyle = `rgba(150,210,255,${0.35 + f * 0.5})`;
+      ctx.lineWidth = 2 + f * 2;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
   }
@@ -307,21 +443,69 @@ function ballTrail(ctx, ball) {
 
 function drawBall(ctx, b, t) {
   const y = b.y - (b.z || 0);
-  ctx.fillStyle = 'rgba(0,0,0,0.30)';
-  ctx.beginPath(); ctx.ellipse(b.x, b.y + 6, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+  const R = 13; // big enough for the pentagon pattern to read at 1280x720
+  const speed = Math.hypot(b.vx || 0, b.vy || 0);
+  // Soft shadow on the grass (shrinks and fades as the ball rises).
+  const lift = Math.min(b.z || 0, 90);
+  ctx.fillStyle = `rgba(0,0,0,${(0.35 - lift * 0.002).toFixed(3)})`;
+  ctx.beginPath(); ctx.ellipse(b.x, b.y + 8, 12 - lift * 0.05, 4 - lift * 0.015, 0, 0, Math.PI * 2); ctx.fill();
   ballTrail(ctx, b);
+  // Extra speed streaks for a fast rolling ball (light blue, like the reference).
+  if (speed > 200 && (!b.trailKind || b.trailKind === 'pass' || b.trailKind === 'lob' || b.trailKind === 'shot')) {
+    const nx = b.vx / speed, ny = b.vy / speed;
+    ctx.strokeStyle = 'rgba(150,210,255,0.75)';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const off = (i - 1) * 9;
+      const px = -ny * off, py = nx * off;
+      ctx.lineWidth = 4 - i * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(b.x - nx * 18 + px, y - ny * 18 + py);
+      ctx.lineTo(b.x - nx * 46 + px, y - ny * 46 + py);
+      ctx.stroke();
+    }
+  }
+  // The ball itself: white with a clear black pentagon + rim patches.
+  const spin = speed > 40 ? t * 3 : 0.5;
   ctx.fillStyle = '#fff';
-  ctx.beginPath(); ctx.arc(b.x, y, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(b.x, y, R, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(b.x, y, R, 0, Math.PI * 2); ctx.clip();
+  // Rim patches: five small black patches around the edge — the ball stays
+  // white-dominant, like a real ball (big patches read as a black ball).
+  ctx.fillStyle = '#161616';
+  for (let k = 0; k < 5; k++) {
+    const a = spin + (k * Math.PI * 2) / 5 + Math.PI / 5;
+    ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * (R + 2), y + Math.sin(a) * (R + 2), 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  // Seams from the centre pentagon to the rim.
+  ctx.strokeStyle = '#161616';
+  ctx.lineWidth = 1.2;
+  for (let k = 0; k < 5; k++) {
+    const a = spin + (k * Math.PI * 2) / 5 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(b.x + Math.cos(a) * 5, y + Math.sin(a) * 5);
+    ctx.lineTo(b.x + Math.cos(a) * (R - 1), y + Math.sin(a) * (R - 1));
+    ctx.stroke();
+  }
+  // Centre pentagon.
+  ctx.beginPath();
+  for (let k = 0; k < 5; k++) {
+    const a = spin + (k * Math.PI * 2) / 5 - Math.PI / 2;
+    const px = b.x + Math.cos(a) * 5.4, py = y + Math.sin(a) * 5.4;
+    if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // Dark outline.
   ctx.strokeStyle = '#111';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.fillStyle = '#111';
-  ctx.beginPath(); ctx.arc(b.x - 2, y - 1, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(b.x, y, R, 0, Math.PI * 2); ctx.stroke();
   if (b.shotKmh) {
-    const tagX = Math.min(b.x + 12, VIEW_W - 92);
+    const tagX = Math.min(b.x + 16, VIEW_W - 92);
     ctx.fillStyle = 'rgba(8,18,34,0.85)';
-    rr(ctx, tagX, y - 24, 86, 16, 4); ctx.fill();
-    text(ctx, `${b.shotKmh} km/h`, tagX + 43, y - 12, 11, '#ffd94d', 800, 'center');
+    rr(ctx, tagX, y - 26, 86, 16, 4); ctx.fill();
+    text(ctx, `${b.shotKmh} km/h`, tagX + 43, y - 14, 11, '#ffd94d', 800, 'center');
   }
 }
 
@@ -476,8 +660,8 @@ export function drawFrame(ctx, game, t) {
   stands(ctx, crowd, t, match);
   ads(ctx);
   pitch(ctx, match, t);
-  for (const p of squads.away) player(ctx, p, false, t);
-  for (const p of squads.home) player(ctx, p, p === game.active, t);
+  for (const p of squads.away) player(ctx, p, false, t, match);
+  for (const p of squads.home) player(ctx, p, p === game.active, t, match);
   drawBall(ctx, ball, t);
   hud(ctx, match, t);
   banner(ctx, match);

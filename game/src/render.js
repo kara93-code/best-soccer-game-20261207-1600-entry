@@ -252,13 +252,16 @@ function officials(ctx, match, t) {
       x: lx, y: ly, jersey: '#dfe3e8', shorts: '#232830', socks: '#dfe3e8',
       skin: '#e8b088', hair: '#241a10', hairStyle: 0, num: null, scale: 0.62, swingT: t * 5 + lx,
     });
+    // R4: the pole starts at the hand (lx+9, ly-15 — the figure's right
+    // hand at scale 0.62), so the flag reads as HELD, not floating from
+    // the feet. Pole end + triangle shifted up 15px from the R3 geometry.
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(lx + 8, ly); ctx.lineTo(lx + (up ? 16 : 22), ly + (up ? -22 : 6)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(lx + 9, ly - 15); ctx.lineTo(lx + (up ? 16 : 22), ly + (up ? -37 : -9)); ctx.stroke();
     ctx.fillStyle = '#ff5a5a';
     ctx.beginPath();
-    ctx.moveTo(lx + (up ? 16 : 22), ly + (up ? -22 : 6));
-    ctx.lineTo(lx + (up ? 30 : 34), ly + (up ? -18 : 10));
-    ctx.lineTo(lx + (up ? 16 : 22), ly + (up ? -12 : 14));
+    ctx.moveTo(lx + (up ? 16 : 22), ly + (up ? -37 : -9));
+    ctx.lineTo(lx + (up ? 30 : 34), ly + (up ? -33 : -5));
+    ctx.lineTo(lx + (up ? 16 : 22), ly + (up ? -27 : -1));
     ctx.closePath(); ctx.fill();
   }
   if (match.offside) text(ctx, 'FLAG UP — OFFSIDE', PITCH.x + PITCH.w * 0.30 + 40, PITCH.y - 8, 11, '#ff8080', 800);

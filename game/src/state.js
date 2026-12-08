@@ -1,6 +1,6 @@
 // STORMSTRIKE state — one job: the match itself (score, clock, meter, stamina,
 // momentum, crowd multiplier, diagnosis, penalties). No drawing, no input here.
-import { CUP_ROUNDS, METER_GAIN, PLAYBOOK, SPECIAL_SHOTS } from './config.js';
+import { CUP_ROUNDS, METER_GAIN, PITCH, PLAYBOOK, SPECIAL_SHOTS } from './config.js';
 
 export function createMatch() {
   return {
@@ -106,6 +106,27 @@ export function specialShotByKey(key) {
 
 export function canSpecial(m) {
   return m.special >= 100;
+}
+
+export function bestFitShot(m, ball, squads) {
+  // The ONE recommended shot for THIS moment, derived only from state that
+  // already exists (clock, meter, ball, squad positions). Pure: the same
+  // state always gives the same recommendation, so staged and live agree.
+  // Priority is the brief's: PHOENIX > wall > high ball > low fast ball.
+  if (m.special >= 100 && m.clockSec >= 80 * 60) return 'phoenix';
+  // A defensive wall in front: 2+ away outfielders between the ball and the
+  // Wolves goal, inside the shooting corridor. The keeper is not the wall.
+  const goalX = PITCH.x + PITCH.w;
+  let wall = 0;
+  for (const p of squads.away) {
+    if (p.num === 1) continue;
+    if (p.x > ball.x + 20 && p.x < goalX && Math.abs(p.y - ball.y) <= 100) wall++;
+  }
+  if (wall >= 2) return 'cyclone';
+  if ((ball.z || 0) > 25) return 'meteor'; // ball in the air: volley it
+  const speed = Math.hypot(ball.vx || 0, ball.vy || 0);
+  if ((ball.z || 0) <= 25 && speed > 260) return 'tidal'; // fast ball skimming the grass
+  return 'tempest'; // open lane, straight thunderbolt
 }
 
 export function phoenixAvailable(m) {

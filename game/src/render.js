@@ -2,7 +2,7 @@
 // The judge reads the game through screenshots, so every system must be VISIBLE:
 // score + clock, SPECIAL meter, stamina, playbook, crowd zones, ref + flags, ads.
 import { ADS_H, CUP, CUP_ROUNDS, GOAL, HEROES, HUD_H, PITCH, PITCH_TOP, PLAYBOOK, SPECIAL_SHOTS, SPONSORS, STAND_H, STRIP_TOP, TEAMS, VIEW_H, VIEW_W } from './config.js';
-import { clockText, crowdMultiplier } from './state.js';
+import { bestFitShot, clockText, crowdMultiplier, phoenixAvailable } from './state.js';
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -367,16 +367,18 @@ function player(ctx, p, active, t, match) {
     num: p.num, lean, cheer, swingT: t * 7 + p.num * 1.7,
   });
   if (active) {
+    // Thick gold ring at the feet: the controlled player must read at a glance.
     ctx.strokeStyle = '#ffd94d';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 16, 6, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 18, 7, 0, 0, Math.PI * 2); ctx.stroke();
   }
   // Hero name tags — the four named characters must read in 3 seconds.
   // Dodge the banner (centred, y 236..310) when it would cover the tag.
+  const bannerRect = match.banner ? { x: (VIEW_W - 760) / 2, y: 236, w: 760, h: 74 } : null;
+  let heroTagY = null;
   if (p.hero) {
     ctx.font = '800 10px Arial, sans-serif';
     const mw = ctx.measureText(p.name).width + 12;
-    const bannerRect = match.banner ? { x: (VIEW_W - 760) / 2, y: 236, w: 760, h: 74 } : null;
     const hits = (ty) => bannerRect
       && (p.x - mw / 2 < bannerRect.x + bannerRect.w) && (p.x + mw / 2 > bannerRect.x)
       && (ty < bannerRect.y + bannerRect.h) && (ty + 15 > bannerRect.y);
@@ -384,10 +386,26 @@ function player(ctx, p, active, t, match) {
     let tagY = p.y - 70;
     // Below the feet (+24) so the ball at the carrier's feet never covers it.
     if (hits(tagY) && !hits(p.y + 24)) tagY = p.y + 24;
+    heroTagY = tagY;
     ctx.fillStyle = 'rgba(8,18,34,0.85)';
     rr(ctx, p.x - mw / 2, tagY, mw, 15, 4);
     ctx.fill();
     text(ctx, p.name, p.x, tagY + 11, 10, '#ffd94d', 800, 'center');
+  }
+  if (active) {
+    // 'YOU' pill above the controlled player: above the hero tag when the
+    // tag sits above the head, else above the head. Dodges the banner the
+    // same way hero tags do. When the hero tag dodged below the feet, the
+    // pill must NOT sit 18px above it (that lands at p.y+6, under the ball
+    // at the carrier's feet) — it goes below the tag instead (p.y+42).
+    const hitsYou = (ty) => bannerRect
+      && (p.x - 20 < bannerRect.x + bannerRect.w) && (p.x + 20 > bannerRect.x)
+      && (ty < bannerRect.y + bannerRect.h) && (ty + 12 > bannerRect.y);
+    let youY = heroTagY != null && heroTagY !== p.y + 24 ? heroTagY - 18 : p.y - 70;
+    if (hitsYou(youY)) youY = heroTagY === p.y + 24 ? p.y + 42 : p.y + 24;
+    ctx.fillStyle = '#ffd94d';
+    rr(ctx, p.x - 17, youY, 34, 12, 3); ctx.fill();
+    text(ctx, 'YOU', p.x, youY + 9, 8, '#0b1526', 900, 'center');
   }
   if (p.hasBall) {
     ctx.strokeStyle = '#fff';
@@ -565,15 +583,16 @@ function diagnosisPanel(ctx, match) {
   text(ctx, d.fix, x + 14, y + 70, 13, '#ffd94d', 800);
 }
 
-function strip(ctx, match, activeHero, selectOpen) {
+function strip(ctx, match, activeHero, selectOpen, bestFit) {
   const y = STRIP_TOP;
   ctx.fillStyle = '#0b1526';
   ctx.fillRect(0, y, VIEW_W, VIEW_H - y);
   ctx.fillStyle = '#19c2b8';
   ctx.fillRect(0, y, VIEW_W, 3);
-  // SPECIAL meter + the five shot chips.
-  text(ctx, 'SPECIAL', 24, y + 22, 12, '#9fd8d4', 800);
-  const mx = 24, my = y + 30, mw = 300, mh = 18;
+  // SPECIAL meter + the five shot chips. The meter row sits 4px higher than
+  // in R2 so the ▲ BEST FIT tab on a chip's top edge clears it.
+  text(ctx, 'SPECIAL', 24, y + 20, 12, '#9fd8d4', 800);
+  const mx = 24, my = y + 26, mw = 300, mh = 18;
   ctx.fillStyle = '#16233a';
   rr(ctx, mx, my, mw, mh, 6); ctx.fill();
   const pct = match.special / 100;
@@ -586,23 +605,43 @@ function strip(ctx, match, activeHero, selectOpen) {
   text(ctx, `${Math.round(match.special)}%${pct >= 1 ? ' — READY! Press E' : ''}`, mx + mw + 10, my + 14, 13, pct >= 1 ? '#ffd94d' : '#fff', 800);
   // Shot chips 1–5, two lines each so the choice is INFORMED, not just a
   // number: line 1 name + speed, line 2 situation + keeper reach (K = keeper
-  // reach in metres, from config.js). PHOENIX shows its requirement: it is
-  // time-locked until 80:00, and it needs a full 100% meter (the gold
-  // highlight only appears when both are true).
+  // reach in metres, from config.js). Two signals, kept apart on purpose:
+  //  * ready — a shot can be picked now. PHOENIX is ready ONLY at meter 100%
+  //    AND clock ≥ 80:00 (phoenixAvailable); the other four need meter 100%.
+  //    Ready PHOENIX fills gold; ready others fill teal; not-ready chips
+  //    stay dark and dimmed, so ready reads at thumbnail scale. The time
+  //    lock only ever gates PHOENIX — before 80:00 the other four still
+  //    light up at a full meter.
+  //  * BEST FIT — exactly one chip, the recommendation for THIS moment
+  //    (bestFitShot): thick gold border + a ▲ BEST FIT tab on its top edge.
   let cx = 24;
   SPECIAL_SHOTS.forEach((s) => {
     const w = 152;
     const timeLocked = s.id === 'phoenix' && match.clockSec < 80 * 60;
-    const ready = match.special >= 100 && !timeLocked;
-    ctx.fillStyle = ready ? 'rgba(25,194,184,0.25)' : 'rgba(22,35,58,0.9)';
+    const ready = s.id === 'phoenix' ? phoenixAvailable(match) : match.special >= 100;
+    const isBest = bestFit === s.id;
+    ctx.fillStyle = s.id === 'phoenix'
+      ? (ready ? 'rgba(255,217,77,0.32)' : 'rgba(14,23,40,0.95)')
+      : (ready ? 'rgba(25,194,184,0.25)' : 'rgba(22,35,58,0.9)');
     rr(ctx, cx, y + 50, w, 28, 5); ctx.fill();
-    ctx.strokeStyle = ready ? '#ffd94d' : '#33455e';
-    ctx.lineWidth = 1; rr(ctx, cx, y + 50, w, 28, 5); ctx.stroke();
-    text(ctx, `${s.key} ${s.name} ${s.speedKmh}`, cx + 6, y + 62, 10, ready ? '#ffd94d' : '#9fb2cc', 800);
+    ctx.strokeStyle = isBest || ready ? '#ffd94d' : '#33455e';
+    ctx.lineWidth = isBest ? 3 : ready ? 2 : 1;
+    rr(ctx, cx, y + 50, w, 28, 5); ctx.stroke();
+    const dim = s.id === 'phoenix' && !ready;
+    text(ctx, `${s.key} ${s.name} ${s.speedKmh}`, cx + 6, y + 62, 10, ready ? '#ffd94d' : dim ? '#7d8ea6' : '#9fb2cc', 800);
     const reach = `K ${s.reachM.toFixed(1).replace('.', ',')} m`;
     const sit = s.id === 'phoenix' ? 'ULTIMATE · final 10 min' : s.desc;
     const line2 = timeLocked ? `TERKUNCI s.d. 80:00 · ${reach}` : `${sit} · ${reach}`;
-    text(ctx, line2, cx + 6, y + 75, 8.5, timeLocked ? '#e05a5a' : ready ? '#ffd94d' : '#9fb2cc', 700);
+    text(ctx, line2, cx + 6, y + 75, 8.5, timeLocked ? '#e05a5a' : ready ? '#ffd94d' : dim ? '#7d8ea6' : '#9fb2cc', 700);
+    if (isBest) {
+      const label = '▲ BEST FIT';
+      ctx.font = '800 7.5px Arial, sans-serif';
+      const tw = ctx.measureText(label).width + 12;
+      const tx = cx + w / 2 - tw / 2, ty = y + 44;
+      ctx.fillStyle = '#ffd94d';
+      rr(ctx, tx, ty, tw, 10, 3); ctx.fill();
+      text(ctx, label, tx + tw / 2, ty + 8, 7.5, '#0b1526', 800, 'center');
+    }
     cx += w + 6;
   });
   // Stamina bars for the four heroes.
@@ -634,9 +673,19 @@ function strip(ctx, match, activeHero, selectOpen) {
     SPECIAL_SHOTS.forEach((s, i) => {
       const yy = 340 + i * 34;
       const locked = s.id === 'phoenix' && match.clockSec < 80 * 60;
+      const isBest = bestFit === s.id;
       const reach = `kiper ${s.reachM.toFixed(1).replace('.', ',')} m`;
       ctx.fillStyle = locked ? 'rgba(40,40,40,0.6)' : 'rgba(25,194,184,0.2)';
       rr(ctx, VIEW_W / 2 - 260, yy, 520, 28, 6); ctx.fill();
+      if (isBest) {
+        // Same recommendation as the HUD chips: gold border + a ▲ BEST FIT
+        // pill to the left of the row, clear of the centred row text.
+        ctx.strokeStyle = '#ffd94d'; ctx.lineWidth = 2.5;
+        rr(ctx, VIEW_W / 2 - 260, yy, 520, 28, 6); ctx.stroke();
+        ctx.fillStyle = '#ffd94d';
+        rr(ctx, VIEW_W / 2 - 348, yy + 6, 80, 16, 4); ctx.fill();
+        text(ctx, '▲ BEST FIT', VIEW_W / 2 - 308, yy + 18, 9, '#0b1526', 900, 'center');
+      }
       const row = locked
         ? `${s.key} — ${s.name} · ${s.speedKmh} km/h · ${reach} · LOCKED UNTIL 80:00`
         : `${s.key} — ${s.name} · ${s.speedKmh} km/h · ${s.desc} · ${reach}`;
@@ -687,7 +736,9 @@ export function drawFrame(ctx, game, t) {
   hud(ctx, match, t);
   banner(ctx, match);
   diagnosisPanel(ctx, match);
-  strip(ctx, match, game.active, match.phase === 'special-select');
+  // The BEST FIT recommendation is computed once per frame from live state
+  // and passed to the strip, so HUD chips and picker can never disagree.
+  strip(ctx, match, game.active, match.phase === 'special-select', bestFitShot(match, ball, squads));
   if (match.phase === 'penalties' || match.phase === 'ended') penaltiesOverlay(ctx, match);
   if (match.phase === 'ended' && !match.penalties) {
     ctx.fillStyle = 'rgba(5,10,20,0.7)';
